@@ -1,10 +1,11 @@
 Live captions in English and Spanish for any sound playing on Windows. Offline and CPU only.
 
-**New in this version**
+**Fixed in this version**
 
-- **Speed** menu: Economy, Balanced, Fast and Real time. In tests with 62 accented clips, Real time settled words after 1.0 s instead of 1.9 s, with more CPU and a few more mistakes. Fast made about as few mistakes as Balanced.
-- **Blue on doubtful words** menu: Off, Light, Medium or Strong. The default is now Light, which tints far fewer words.
-- Fast and Real time run at normal priority, so they should hold up better when other programs are busy.
+- Words no longer blink when a guess changes. In 1.1.0 this made Real time very hard to read.
+- A yellow word now changes only when two readings in a row agree. Only the newest word can change at once.
+
+**Since 1.0.0:** a **Speed** menu (Economy, Balanced, Fast, Real time) and a **Blue on doubtful words** menu (Off, Light, Medium, Strong).
 
 **How to use:** download the `.zip`, extract everything to a folder and open `Fast Live Captions.exe`. The speech model and the dictionary are included. To update, exit the app and extract over the old folder: your settings are kept.
 
