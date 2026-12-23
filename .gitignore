@@ -1,0 +1,9 @@
+# Built or downloaded by setup.ps1
+/Fast Live Captions.exe
+/models/
+/dictionary/dictionary.tsv
+/app/target/
+/package/
+# Personal settings
+config.ini
+*.log

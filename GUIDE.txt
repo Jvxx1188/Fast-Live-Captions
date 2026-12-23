@@ -1,0 +1,33 @@
+FAST LIVE CAPTIONS
+
+Open: "Fast Live Captions.exe". It takes about 4 seconds to load.
+If it is already open, opening it again brings the bar back.
+
+Move: drag the bar by its middle.
+Resize: drag any edge or corner. A taller bar also shows earlier speech.
+Colors: a yellow word may still change. Once settled, it no longer changes.
+  A settled word is white if the app is sure of it, or blue if it is not: the bluer, the less sure.
+Translate a word: click it. A card shows its translation, meaning and an example.
+  The card closes when you click it, click the word again, or after 12 seconds.
+Menu: right-click the bar or its icon near the clock.
+  - Pause captions
+  - Economy for games and VR: uses less CPU, but text comes one phrase at a time
+  - Lock the bar: clicks go through it (to unlock, use the icon near the clock);
+    while it is locked, words can't be clicked
+  - Hide when nobody is speaking
+  - Explain words in: Spanish or English
+  - Text size, background, lines and which sound output to listen to
+  - Exit
+
+Everything runs on this PC, offline. No audio or text is saved.
+To remove it, exit the app and delete this folder.
+
+Limits: it does not show over exclusive full-screen games (use borderless window)
+or inside a VR headset.
+
+Speech model: NVIDIA Parakeet TDT 0.6B v3, CC BY 4.0, converted by the sherpa-onnx project.
+  https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3   https://creativecommons.org/licenses/by/4.0/
+Engine: sherpa-onnx (Apache 2.0) and ONNX Runtime (MIT). Voice detector: Silero VAD (MIT).
+Dictionary: adapted from the English and Spanish Wiktionary, through kaikki.org, with examples from Tatoeba (CC BY 2.0).
+  The dictionary file is distributed under CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/
+License texts: licenses folder. Source code: https://github.com/Jvxx1188/Fast-Live-Captions

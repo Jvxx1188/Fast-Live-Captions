@@ -1,0 +1,22 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: powershell
+        run: ./setup.ps1
+      - name: Package
+        shell: powershell
+        run: ./package.ps1 -Version $env:GITHUB_REF_NAME
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" package/*.zip package/*.sha256 --verify-tag --title "Fast Live Captions $GITHUB_REF_NAME" --notes-file .github/release-notes.md
