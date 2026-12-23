@@ -456,6 +456,8 @@ unsafe fn paint(h: HWND) {
         scene.key = key;
         let back = scene.scroll.map_or(0, |x| x.0.ceil() as usize).min(first);
         let mut old = std::mem::take(&mut scene.words);
+        // Where the text ended before: only words past this point are new.
+        let end = old.iter().map(|o| (o.line + old_first as i32, o.x + o.w)).max().unwrap_or((i32::MIN, 0));
         let (now, mut new) = (Instant::now(), 0);
         for (i, &(a, b)) in l.iter().enumerate().skip(first - back) {
             let mut at = a;
@@ -468,6 +470,8 @@ unsafe fn paint(h: HWND) {
                     let (born, was_firm) = match was {
                         Some(o) => (o.born, o.firm),
                         None if !same => (now - Duration::from_secs(1), firm.then(|| now - Duration::from_secs(1))),
+                        // Another word in the place of an old one just takes over: fading it in would make the text blink.
+                        None if (i as i32, x) < end => (now - Duration::from_secs(1), firm.then_some(now)),
                         None => {
                             new += 1;
                             let b = now + Duration::from_secs_f32((if c.speed > 1 { 0.0 } else { (new - 1) as f32 * STAGGER }).min(STAGGER_MAX));
@@ -835,6 +839,12 @@ mod tests {
             assert!(ys.windows(2).all(|w| w[1] <= w[0]) && ys.iter().any(|&y| y < y0 && y > ys[ys.len() - 1]), "not a smooth slide");
             for _ in 0..50 { let t = Instant::now(); assert!(!draw(h), "still moving"); cost += t.elapsed() }
             println!("one frame costs {:?}", cost / 50);
+            // A rewritten word takes over at full strength: nothing already on screen goes dark.
+            sh().push(Text { add: vec![], open: "Then somebody else came out and started talking about the leather.".into() });
+            pump();
+            assert!(V.with_borrow(|v| v.scene.words.iter().all(|w| w.born.elapsed().as_secs_f32() > FADE)), "a changed word blinks");
+            sh().push(Text { add: vec![], open: "Then somebody else came in and started talking about the leather.".into() });
+            pump();
             // Settling the start and fixing the end: settled words stay where they were, only the wrong one changes.
             let at = top("started").unwrap();
             shot(rect(h), "target/open.bmp");
@@ -924,6 +934,42 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(38));
             }
             std::fs::write(dir.join("index.txt"), index).unwrap();
+            DestroyWindow(h).unwrap();
+        }
+    }
+
+    /// Plays a `--bench` .seq file on the bar and reports how often words already on screen go dark: `SEQ=file cargo test --release replay -- --ignored`.
+    #[test]
+    #[ignore]
+    fn replay() {
+        unsafe {
+            let dir = std::env::temp_dir().join(format!("fast-live-captions-replay{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let s = Shared::new(dir.join("config.ini"));
+            s.set_status(None);
+            { let mut c = s.cfg.lock().unwrap(); c.lines = 4; c.w = 1439; c.speed = 3; }
+            assert!(SH.set(s).is_ok());
+            let h = create().unwrap();
+            let (mut dark, mut dips) = (0f32, 0);
+            let (mut prev, mut total) = (0, 0);
+            for l in std::fs::read_to_string(std::env::var("SEQ").unwrap()).unwrap().lines() {
+                let f: Vec<&str> = l.split('\t').collect();
+                let t: u64 = f[0].parse().unwrap();
+                // Twice the real speed; the fades are watched by position, so it does not matter.
+                let wait = Duration::from_millis(t.saturating_sub(prev).clamp(200, 700) / 2);
+                prev = t;
+                total += 1;
+                let before = V.with_borrow(|v| v.scene.words.iter().map(|w| (w.line + v.scene.first as i32, w.x + w.w)).max());
+                sh().push(Text { add: if f[1].is_empty() { vec![] } else { said(f[1]) }, open: f[2].into() });
+                pump();
+                // Width of text inside the old area that went back to dark.
+                let was: f32 = V.with_borrow(|v| v.scene.words.iter().filter(|w| Some((w.line + v.scene.first as i32, w.x)) < before && w.born.elapsed().as_secs_f32() < 0.03).map(|w| w.w as f32).sum());
+                if was > 0.0 { dips += 1 }
+                dark += was;
+                let t0 = Instant::now();
+                while t0.elapsed() < wait { pump(); std::thread::sleep(Duration::from_millis(5)); }
+            }
+            println!("updates {total}, that darken shown text {dips}, darkened width {dark}");
             DestroyWindow(h).unwrap();
         }
     }

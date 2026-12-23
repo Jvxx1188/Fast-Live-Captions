@@ -20,7 +20,7 @@ pub fn run() {
     let class = if a.iter().any(|x| x == "normal=1") { NORMAL_PRIORITY_CLASS } else { IDLE_PRIORITY_CLASS };
     unsafe { let _ = SetPriorityClass(GetCurrentProcess(), class); }
     let (mut t, mut ps) = (Tuning::default(), vec![Policy::default()]);
-    let (mut cost, mut cost_len) = (0.0, 0.0);
+    let (mut cost, mut cost_len, mut hold) = (0.0, 0.0, true);
     for x in &a[5..] {
         let (k, v) = x.split_once('=').unwrap();
         if k == "margin" {
@@ -32,21 +32,22 @@ pub fn run() {
             "speed" => { let s = speed(v as usize); (t, ps) = (s.0, vec![s.1]) }
             "threads" => t.threads = v as i32, "base" => t.step_base = v, "factor" => t.step_factor = v, "max" => t.max_phrase = v,
             "first" => t.first = v, "pause" => t.pause = v, "normal" => {}
+            "hold" => hold = v != 0.0,
             "cost" => cost = v, "cost_len" => cost_len = v, _ => panic!("{k}"),
         }
     }
     let mut e = Engine::new(std::path::Path::new(&a[2]), t).expect("model");
     let (c0, mut secs) = (cpu_secs(), 0.0);
     // Seconds from the end of a word to seeing it at all, and to seeing it settled; words on screen that changed.
-    struct Run { text: String, fix: Vec<f32>, changed: usize }
+    struct Run { text: String, fix: Vec<f32>, changed: usize, log: String }
     let mut show = vec![];
-    let mut runs: Vec<Run> = ps.iter().map(|_| Run { text: String::new(), fix: vec![], changed: 0 }).collect();
+    let mut runs: Vec<Run> = ps.iter().map(|_| Run { text: String::new(), fix: vec![], changed: 0, log: String::new() }).collect();
     for path in std::fs::read_to_string(&a[3]).unwrap().lines() {
         let b = std::fs::read(path).unwrap(); // raw 16 kHz mono i16
         let mut s: Vec<f32> = b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]]) as f32 / 32768.0).collect();
         secs += s.len() as f64 / SR as f64;
         s.resize(s.len() + 24000, 0.0);
-        let mut st: Vec<(Steady, String)> = ps.iter().map(|p| (Steady::new(*p), String::new())).collect();
+        let mut st: Vec<(Steady, String)> = ps.iter().map(|p| ({ let mut s = Steady::new(*p); s.hold = hold; s }, String::new())).collect();
         let (mut fed, mut clock, mut seen) = (0usize, 0f32, 0usize);
         while fed < s.len() {
             let n = (((clock * SR as f32) as usize).max(fed + 1600) / 1600 * 1600).min(s.len());
@@ -66,6 +67,7 @@ pub fn run() {
                     if k > 0 { run.fix.push((st.delay.0 - had.0) / k as f32 + late) }
                     let now: Vec<&str> = x.add.iter().map(|w| w.0.as_str()).chain(x.open.split_whitespace()).collect();
                     run.changed += open.split_whitespace().enumerate().filter(|(i, w)| now.get(*i).is_none_or(|x| norm(x) != norm(w))).count();
+                    run.log.push_str(&format!("{:.0}\t{}\t{}\n", clock * 1000.0, x.add.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(" "), x.open));
                     *open = x.open;
                     for (w, sure) in x.add { run.text.push_str(&format!("{w}|{sure:.4} ")) }
                 }
@@ -90,6 +92,7 @@ pub fn run() {
         let words = r.text.split_whitespace().count();
         let line = format!("#{}{} | {head} | settle {:.2} p90 {:.2} | changed {:.1}%\n", p.margin, if p.agree { "a" } else { "" },
             mean(&r.fix), at(&mut r.fix, 0.9), 100.0 * r.changed as f32 / words as f32);
+        let _ = std::fs::write(format!("{}.{i}.seq", a[4]), r.log);
         let _ = std::fs::write(format!("{}.{i}", a[4]), r.text + &line);
     }
 }
