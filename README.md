@@ -28,7 +28,8 @@ Extract the `.zip` and open `Fast Live Captions.exe`. The speech model and the d
 |---|---|
 | 🎧 **Hears everything** | Videos, games and calls: whatever comes out of your speakers or headset. |
 | 📌 **Text that stays put** | Once a word settles it never changes, and lines slide up smoothly, so you don't lose your place. |
-| 🎨 **Shows its doubt** | Each word's color tells you how much to trust it. |
+| 🎨 **Shows its doubt** | Each word's color tells you how much to trust it. Set how strong the blue is, or turn it off. |
+| ⚡ **Pick your speed** | From economy, for games and VR, to real time. |
 | 📖 **Click any word** | See its translation, its meaning in English or Spanish, and an example. |
 | 🎮 **Stays out of the way** | A small bar that never takes focus from your game. Move it, resize it, or lock it so clicks go through. |
 | 🔒 **Private** | Audio and text never leave the PC and are never saved. |
@@ -52,8 +53,16 @@ Extract the `.zip` and open `Fast Live Captions.exe`. The speech model and the d
 | Situation | Total CPU |
 |---|---|
 | Silence | **0%** |
-| Economy mode, with speech | **1.4%** |
-| Normal mode, with speech | **4% to 7%** |
+| Economy, with speech | **1.4%** |
+| Balanced, with speech | **4% to 7%** |
+
+**Choose your speed.** Measured on 62 accented clips of nonstop speech, as if they were live:
+
+| Speed | Word appears after | Word settles after | Word error rate | Total CPU |
+|---|---|---|---|---|
+| Balanced | 1.0 s | 1.9 s | 9.0% | 7% |
+| Fast | 0.75 s | 1.3 s | 8.9% | 13% |
+| Real time | 0.65 s | 1.0 s | 10.8% | 18% |
 
 **Picked for hard accents.** I compared models on 245 real clips across 25 accents ([EdAcc](https://groups.inf.ed.ac.uk/edacc/) for English, plus Argentinian, Chilean and Colombian Spanish):
 
@@ -66,7 +75,7 @@ Extract the `.zip` and open `Fast Live Captions.exe`. The speech model and the d
 
 **Steady text costs little.** Settling words early took errors from 10.2% to 10.9% on 124 of those clips.
 
-**The colors are honest.** Over 2,658 words, only 3% of the white ones were wrong, and the blue ones held 72% of all errors.
+**The colors are honest.** Over 2,658 words with blue set to Strong, only 3% of the white ones were wrong, and the blue ones held 72% of all errors. The default, Light, tints only the 6% most doubtful words.
 
 <sub>There are few clips per accent, so these numbers are approximate. CPU use has not been measured with a game or VR running yet.</sub>
 
@@ -81,7 +90,7 @@ flowchart LR
     E -->|click| F["Dictionary<br>searched on disk"]
 ```
 
-The model rereads the open phrase about once a second, and each guess may differ from the last. The app aligns every new guess with what is already on screen, and settles the words that can no longer move.
+The model rereads the open phrase about once a second, and each guess may differ from the last. The app aligns every new guess with what is already on screen, and settles the words that can no longer change.
 
 | File | What it does |
 |---|---|

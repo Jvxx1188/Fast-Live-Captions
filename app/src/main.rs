@@ -48,8 +48,7 @@ fn main() {
         while let Ok(mut a) = rx.recv() {
             while let Ok(b) = rx.try_recv() { a.extend(b) }
             let behind = a.len() > engine::SR * 3;
-            let eco = sh.cfg.lock().unwrap().eco;
-            e.t = if eco { Tuning { step_base: 1e9, max_phrase: 6.0, ..Tuning::default() } } else { Tuning::default() };
+            (e.t, st.p) = engine::speed(sh.cfg.lock().unwrap().speed);
             let mut cb = |o: Out| {
                 let s = match &o { Out::Partial(h) => st.partial(h), Out::Final(h) => st.settle(h) };
                 if let Some(p) = &log {

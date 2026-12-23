@@ -21,7 +21,7 @@ pub struct Text {
 }
 
 pub struct Steady {
-    p: Policy,
+    pub p: Policy,
     /// Words of the current phrase already settled on screen.
     shown: Vec<String>,
     prev: Vec<String>,
@@ -29,7 +29,7 @@ pub struct Steady {
     pub delay: (f32, u32),
 }
 
-fn norm(w: &str) -> String {
+pub fn norm(w: &str) -> String {
     w.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 

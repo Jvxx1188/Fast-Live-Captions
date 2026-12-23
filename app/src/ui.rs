@@ -16,7 +16,14 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 
 #[derive(Clone)]
-pub struct Cfg { pub x: i32, pub y: i32, pub w: i32, pub size: i32, pub opacity: i32, pub lines: i32, pub lock: bool, pub hide: bool, pub eco: bool, pub device: String, pub placed: bool, pub explain_es: bool }
+pub struct Cfg {
+    pub x: i32, pub y: i32, pub w: i32, pub size: i32, pub opacity: i32, pub lines: i32, pub lock: bool, pub hide: bool,
+    /// Index into SPEEDS.
+    pub speed: usize,
+    /// Index into BLUES.
+    pub blue: usize,
+    pub device: String, pub placed: bool, pub explain_es: bool,
+}
 
 pub struct Shared {
     pub cfg: Mutex<Cfg>,
@@ -33,7 +40,7 @@ pub static SH: OnceLock<Shared> = OnceLock::new();
 
 impl Shared {
     pub fn new(path: PathBuf) -> Self {
-        let mut c = Cfg { x: 0, y: 0, w: 900, size: 22, opacity: 80, lines: 2, lock: false, hide: true, eco: false, device: String::new(), placed: false, explain_es: true };
+        let mut c = Cfg { x: 0, y: 0, w: 900, size: 22, opacity: 80, lines: 2, lock: false, hide: true, speed: 1, blue: 1, device: String::new(), placed: false, explain_es: true };
         for l in std::fs::read_to_string(&path).unwrap_or_default().lines() {
             let Some((k, v)) = l.split_once('=') else { continue };
             let n = v.parse::<i32>().unwrap_or(0);
@@ -46,7 +53,10 @@ impl Shared {
                 "lines" => c.lines = n.clamp(1, MAX_LINES),
                 "locked" => c.lock = n != 0,
                 "autohide" => c.hide = n != 0,
-                "economy" => c.eco = n != 0,
+                "speed" => c.speed = n.clamp(0, SPEEDS.len() as i32 - 1) as usize,
+                "blue" => c.blue = n.clamp(0, BLUES.len() as i32 - 1) as usize,
+                // Written by version 1.0.
+                "economy" if n != 0 => c.speed = 0,
                 "explain" => c.explain_es = v.trim() != "en",
                 "device" => c.device = v.trim().into(),
                 _ => {}
@@ -56,8 +66,8 @@ impl Shared {
     }
     fn save(&self) {
         let c = self.cfg.lock().unwrap().clone();
-        let _ = std::fs::write(&self.path, format!("x={}\ny={}\nwidth={}\nfont={}\nbackground={}\nlines={}\nlocked={}\nautohide={}\neconomy={}\nexplain={}\ndevice={}\n",
-            c.x, c.y, c.w, c.size, c.opacity, c.lines, c.lock as i32, c.hide as i32, c.eco as i32, if c.explain_es { "es" } else { "en" }, c.device));
+        let _ = std::fs::write(&self.path, format!("x={}\ny={}\nwidth={}\nfont={}\nbackground={}\nlines={}\nlocked={}\nautohide={}\nspeed={}\nblue={}\nexplain={}\ndevice={}\n",
+            c.x, c.y, c.w, c.size, c.opacity, c.lines, c.lock as i32, c.hide as i32, c.speed, c.blue, if c.explain_es { "es" } else { "en" }, c.device));
     }
     pub fn paused(&self) -> bool { self.pause.load(Relaxed) }
     pub fn push(&self, o: Text) { self.queue.lock().unwrap().push(o); self.poke() }
@@ -80,7 +90,7 @@ const HIDE_AFTER: Duration = Duration::from_secs(8);
 struct View { settled: String,
     /// Words that may still change; drawn after the settled text in yellow.
     open: String,
-    /// Settled words the recognizer was unsure of: where each starts in `settled`, and how blue it is (0 to 1).
+    /// Settled words the recognizer was unsure of: where each starts in `settled`, and how sure it was (0 to 1).
     doubt: Vec<(usize, f32)>,
     last: Instant, visible: bool, taskbar: u32, devs: Vec<(String, String)>,
     /// Words on screen with their boxes, for clicks.
@@ -382,9 +392,10 @@ const STAGGER_MAX: f32 = 0.27;
 const OPEN: [f32; 3] = [255.0, 214.0, 102.0];
 /// A settled word the recognizer was very unsure of.
 const UNSURE: [f32; 3] = [84.0, 152.0, 255.0];
-/// How blue a word gets. Measured on 2658 accented words: above 0.9 sure 3% are wrong, at 0.8 to 0.9 16%, below 0.35 84%.
-fn doubt(sure: f32) -> f32 {
-    if sure >= 0.9 { 0.0 } else { ((0.9 - sure) / 0.55).clamp(0.15, 1.0) }
+/// How blue a word gets, by the strength chosen in the menu.
+fn blue(sure: f32, strength: usize) -> f32 {
+    let (_, below, most) = BLUES[strength];
+    if sure >= below { 0.0 } else { ((below - sure) / 0.55).clamp(0.15, 1.0) * most }
 }
 const FRAME_TIMER: usize = 2;
 
@@ -459,12 +470,12 @@ unsafe fn paint(h: HWND) {
                         None if !same => (now - Duration::from_secs(1), firm.then(|| now - Duration::from_secs(1))),
                         None => {
                             new += 1;
-                            let b = now + Duration::from_secs_f32(((new - 1) as f32 * STAGGER).min(STAGGER_MAX));
+                            let b = now + Duration::from_secs_f32((if c.speed > 1 { 0.0 } else { (new - 1) as f32 * STAGGER }).min(STAGGER_MAX));
                             (b, firm.then(|| now - Duration::from_secs(1)))
                         }
                     };
                     let firm = if firm { was_firm.or(Some(now)) } else { None };
-                    scene.words.push(Placed { line: i as i32 - first as i32, x, w: text_width(dc, w), text: w.into(), born, firm, blue: doubt.binary_search_by_key(&at, |d| d.0).map_or(0.0, |k| doubt[k].1) });
+                    scene.words.push(Placed { line: i as i32 - first as i32, x, w: text_width(dc, w), text: w.into(), born, firm, blue: doubt.binary_search_by_key(&at, |d| d.0).map_or(0.0, |k| blue(doubt[k].1, c.blue)) });
                 }
                 at += w.len() + 1;
             }
@@ -540,6 +551,11 @@ unsafe fn draw(h: HWND) -> bool {
 }
 
 const SIZES: [(&str, i32); 4] = [("Small", 17), ("Medium", 22), ("Large", 28), ("Very large", 36)];
+/// What the menu says; what each does is in main.rs.
+const SPEEDS: [&str; 4] = ["Economy for games and VR (one phrase at a time)", "Balanced", "Fast", "Real time (uses more CPU)"];
+/// Words less sure than the first number turn blue, up to the second. On 2658 accented words these tint 0, 6, 12 and 18% of
+/// the words, and 57, 42 and 34% of the tinted ones are wrong.
+const BLUES: [(&str, f32, f32); 4] = [("Off", 0.0, 0.0), ("Light", 0.6, 0.6), ("Medium", 0.8, 0.8), ("Strong", 0.9, 1.0)];
 const BACKS: [(&str, i32); 3] = [("Light", 50), ("Medium", 80), ("Solid", 100)];
 
 unsafe fn menu(h: HWND) {
@@ -550,7 +566,10 @@ unsafe fn menu(h: HWND) {
     let line = |m: HMENU| { let _ = AppendMenuW(m, MF_SEPARATOR, 0, None); };
     let (Ok(m), Ok(sz), Ok(bk), Ok(ln), Ok(dv)) = (CreatePopupMenu(), CreatePopupMenu(), CreatePopupMenu(), CreatePopupMenu(), CreatePopupMenu()) else { return };
     add(m, 1, "Pause captions", sh().paused());
-    add(m, 2, "Economy for games and VR (text comes one phrase at a time)", c.eco);
+    if let Ok(sp) = CreatePopupMenu() {
+        for (i, s) in SPEEDS.iter().enumerate() { add(sp, 50 + i, s, i == c.speed) }
+        sub(m, "Speed", sp);
+    }
     line(m);
     add(m, 3, "Lock the bar (clicks go through it)", c.lock);
     add(m, 4, "Hide when nobody is speaking", c.hide);
@@ -560,6 +579,10 @@ unsafe fn menu(h: HWND) {
     sub(m, "Background", bk);
     for i in [1, 2, 3, 4, 6, 9] { add(ln, 30 + i, &i.to_string(), i as i32 == c.lines) }
     sub(m, "Lines", ln);
+    if let Ok(bl) = CreatePopupMenu() {
+        for (i, (s, ..)) in BLUES.iter().enumerate() { add(bl, 60 + i, s, i == c.blue) }
+        sub(m, "Blue on doubtful words", bl);
+    }
     add(dv, 99, "Windows default", c.device.is_empty());
     for (i, (id, n)) in devs.iter().enumerate() { add(dv, 100 + i, n, *id == c.device) }
     sub(m, "Listen to", dv);
@@ -584,7 +607,6 @@ unsafe fn command(h: HWND, id: usize) {
         let mut c = sh().cfg.lock().unwrap();
         match id {
             1 => { sh().pause.fetch_xor(true, Relaxed); }
-            2 => c.eco ^= true,
             3 => {
                 c.lock ^= true;
                 let s = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -594,6 +616,8 @@ unsafe fn command(h: HWND, id: usize) {
             4 => c.hide ^= true,
             10..=13 => c.size = SIZES[id - 10].1,
             20..=22 => c.opacity = BACKS[id - 20].1,
+            50..=53 => c.speed = id - 50,
+            60..=63 => c.blue = id - 60,
             41 | 42 => c.explain_es = id == 41,
             31..=39 => c.lines = (id - 30) as i32,
             99 => c.device.clear(),
@@ -623,8 +647,7 @@ unsafe extern "system" fn wndproc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRES
                     if !v.settled.is_empty() && !v.settled.ends_with('\n') { v.settled.push(' ') }
                     for (i, (w, sure)) in t.add.iter().enumerate() {
                         if i > 0 { v.settled.push(' ') }
-                        let blue = doubt(*sure);
-                        if blue > 0.0 { v.doubt.push((v.settled.len(), blue)) }
+                        if *sure < 1.0 { v.doubt.push((v.settled.len(), *sure)) }
                         v.settled.push_str(w);
                     }
                 }
@@ -737,6 +760,8 @@ mod tests {
 
     #[test]
     fn click_and_resize() {
+        assert!(blue(0.95, 3) == 0.0 && blue(0.5, 0) == 0.0 && blue(0.7, 1) == 0.0 && blue(0.7, 2) > 0.0);
+        assert!((1..3).all(|s| blue(0.3, s) < blue(0.3, s + 1)));
         unsafe {
             let dir = std::env::temp_dir().join("fast-live-captions-test");
             let _ = std::fs::remove_dir_all(&dir);
@@ -822,8 +847,13 @@ mod tests {
             assert!(top("leather.").is_none() && top("weather.").is_some());
             assert!(V.with_borrow(|v| v.scene.words.iter().all(|w| w.firm.is_some() == !"talking about the weather.".split(' ').any(|x| x == w.text))));
             shot(rect(h), "target/half.bmp");
+            command(h, 63);
+            pump();
             let blue = |t: &str| V.with_borrow(|v| v.scene.words.iter().find(|w| w.text == t).unwrap().blue);
             assert!(blue("Then") == 0.0 && blue("somebody") < blue("else") && blue("else") < blue("started") && blue("talking") == 0.0);
+            command(h, 60);
+            pump();
+            assert!(blue("started") == 0.0, "blue turns off for words already on screen");
             // An open line that goes away does not pull the text back.
             let y = top("started").unwrap().1;
             sh().push(Text { add: vec![], open: String::new() });
@@ -851,7 +881,7 @@ mod tests {
             let mut s = Shared::new(dir.join("config.ini"));
             s.dict = PathBuf::from("../dictionary/dictionary.tsv");
             s.set_status(None);
-            { let mut c = s.cfg.lock().unwrap(); c.explain_es = false; c.lines = 2; c.size = 22; c.w = 900; }
+            { let mut c = s.cfg.lock().unwrap(); c.explain_es = false; c.lines = 2; c.size = 22; c.w = 900; c.blue = 3; }
             assert!(SH.set(s).is_ok());
             let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
             let h = create().unwrap();

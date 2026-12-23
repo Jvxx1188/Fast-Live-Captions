@@ -11,11 +11,16 @@ Translate a word: click it. A card shows its translation, meaning and an example
   The card closes when you click it, click the word again, or after 12 seconds.
 Menu: right-click the bar or its icon near the clock.
   - Pause captions
-  - Economy for games and VR: uses less CPU, but text comes one phrase at a time
+  - Speed:
+      Economy: for games and VR. Uses the least CPU, but text comes one phrase at a time
+      Balanced: the default
+      Fast: words show and settle sooner, with more CPU
+      Real time: the quickest, with the most CPU and a few more mistakes
   - Lock the bar: clicks go through it (to unlock, use the icon near the clock);
     while it is locked, words can't be clicked
   - Hide when nobody is speaking
   - Explain words in: Spanish or English
+  - Blue on doubtful words: Off, Light, Medium or Strong
   - Text size, background, lines and which sound output to listen to
   - Exit
 

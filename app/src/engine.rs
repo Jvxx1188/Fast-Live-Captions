@@ -1,6 +1,7 @@
 //! Voice detection + speech recognition. Works on audio time, so a file gives the same result as live sound.
 use sherpa_onnx::*;
 use std::path::Path;
+use crate::steady::Policy;
 
 pub const SR: usize = 16000;
 
@@ -12,10 +13,26 @@ pub struct Tuning {
     pub step_factor: f32,
     /// A phrase longer than this is cut at its best word gap.
     pub max_phrase: f32,
+    /// Seconds of audio before the first live update.
+    pub first: f32,
+    /// Seconds without voice that end a phrase.
+    pub pause: f32,
 }
 impl Default for Tuning {
     fn default() -> Self {
-        Tuning { threads: 2, step_base: 0.9, step_factor: 0.08, max_phrase: 9.0 }
+        Tuning { threads: 2, step_base: 0.9, step_factor: 0.08, max_phrase: 9.0, first: 0.7, pause: 0.8 }
+    }
+}
+
+/// What each speed in the menu does: economy, balanced, fast, real time. Rereading a phrase more often shows words sooner
+/// and costs CPU; settling a word once two guesses in a row agree is both faster and safer than waiting a fixed time.
+pub fn speed(i: usize) -> (Tuning, Policy) {
+    let (t, quick) = (Tuning::default(), Policy { margin: 0.3, agree: true });
+    match i {
+        0 => (Tuning { step_base: 1e9, max_phrase: 6.0, ..t }, Policy::default()),
+        2 => (Tuning { step_base: 0.45, step_factor: 0.03, first: 0.5, ..t }, quick),
+        3 => (Tuning { step_base: 0.2, step_factor: 0.0, max_phrase: 7.0, first: 0.35, pause: 0.6, ..t }, quick),
+        _ => (t, Policy::default()),
     }
 }
 
@@ -153,7 +170,7 @@ impl Engine {
             self.buf.drain(..n);
             return;
         }
-        if self.buf.len() - self.speech_end >= (0.8 * SR as f32) as usize {
+        if self.buf.len() - self.speech_end >= (self.t.pause * SR as f32) as usize {
             self.finish(out);
         } else if self.buf.len() as f32 > self.t.max_phrase * SR as f32 {
             self.split(out);
@@ -163,7 +180,7 @@ impl Engine {
     fn maybe_partial(&mut self, out: &mut dyn FnMut(Out)) {
         let n = self.buf.len();
         let step = self.t.step_base + self.t.step_factor * n as f32 / SR as f32;
-        if n < SR * 7 / 10 || ((n - self.decoded) as f32) < step * SR as f32 {
+        if (n as f32) < self.t.first * SR as f32 || ((n - self.decoded) as f32) < step * SR as f32 {
             return;
         }
         if let Some(r) = self.run(n) {

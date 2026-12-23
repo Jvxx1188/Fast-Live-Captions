@@ -80,7 +80,8 @@ fn capture(sh: &'static Shared, tx: &Sender<Vec<f32>>) -> Result<()> {
         let mut was_paused = false;
         let mut raised: Option<Instant> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(100));
+            let quick = sh.cfg.lock().unwrap().speed > 1;
+            std::thread::sleep(Duration::from_millis(if quick { 40 } else { 100 }));
             let mut out: Vec<f32> = vec![];
             while cap.GetNextPacketSize()? > 0 {
                 let (mut p, mut n, mut fl) = (std::ptr::null_mut(), 0u32, 0u32);
@@ -94,7 +95,7 @@ fn capture(sh: &'static Shared, tx: &Sender<Vec<f32>>) -> Result<()> {
             }
             if out.is_empty() {
                 // Nothing is playing: Windows sends no packets. A little silence lets the last phrase end.
-                if last_sound.elapsed() < Duration::from_secs(4) { out.resize(1600, 0.0) }
+                if last_sound.elapsed() < Duration::from_secs(4) { out.resize(if quick { 640 } else { 1600 }, 0.0) }
             } else {
                 last_sound = Instant::now();
             }
