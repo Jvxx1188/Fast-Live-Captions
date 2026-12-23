@@ -78,7 +78,8 @@ fn capture(sh: &'static Shared, tx: &Sender<Vec<f32>>) -> Result<()> {
         let mut last_sound = Instant::now();
         let mut last_check = Instant::now();
         let mut was_paused = false;
-        let mut raised: Option<Instant> = None;
+        let mut behind: Option<Instant> = None;
+        let mut normal = false;
         loop {
             let quick = sh.cfg.lock().unwrap().speed > 1;
             std::thread::sleep(Duration::from_millis(if quick { 40 } else { 100 }));
@@ -107,14 +108,13 @@ fn capture(sh: &'static Shared, tx: &Sender<Vec<f32>>) -> Result<()> {
                 sh.backlog.fetch_add(out.len() as isize, Relaxed);
                 if tx.send(out).is_err() { return Ok(()) }
             }
-            // Low priority normally; if a game takes the whole CPU and captions fall behind, ask for a fair share
-            // until they catch up.
-            if sh.backlog.load(Relaxed) > 24000 {
-                if raised.is_none() { let _ = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS); }
-                raised = Some(Instant::now());
-            } else if raised.is_some_and(|t| t.elapsed() > Duration::from_secs(20)) {
-                let _ = SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-                raised = None;
+            // Economy and Balanced run at low priority; if a game takes the whole CPU and captions fall behind, they ask
+            // for a fair share until they catch up. Fast and Real time always have it.
+            if sh.backlog.load(Relaxed) > 24000 { behind = Some(Instant::now()) }
+            let want = quick || behind.is_some_and(|t| t.elapsed() < Duration::from_secs(20));
+            if want != normal {
+                let _ = SetPriorityClass(GetCurrentProcess(), if want { NORMAL_PRIORITY_CLASS } else { BELOW_NORMAL_PRIORITY_CLASS });
+                normal = want;
             }
             if last_check.elapsed() > Duration::from_secs(2) {
                 last_check = Instant::now();

@@ -89,7 +89,8 @@ pub struct Engine {
     decoded: usize,
     last: Hyp,
     quiet: usize,
-    pub decodes: u32,
+    /// For measurements: seconds of audio in each reading, and seconds it took.
+    pub took: Vec<(f32, f32)>,
 }
 
 const WIN: usize = 512;
@@ -116,14 +117,15 @@ impl Engine {
         v.num_threads = 1;
         let vad = VoiceActivityDetector::create(&v, 40.0)?;
         Some(Engine { rec, vad, t, pend: vec![], buf: vec![], speaking: false, speech_end: 0, decoded: 0,
-            last: Hyp::default(), quiet: 0, decodes: 0 })
+            last: Hyp::default(), quiet: 0, took: vec![] })
     }
 
     fn run(&mut self, n: usize) -> Option<OfflineRecognizerResult> {
-        self.decodes += 1;
+        let t0 = std::time::Instant::now();
         let s = self.rec.create_stream();
         s.accept_waveform(SR as i32, &self.buf[..n]);
         self.rec.decode(&s);
+        self.took.push((n as f32 / SR as f32, t0.elapsed().as_secs_f32()));
         s.get_result()
     }
 

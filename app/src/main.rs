@@ -27,7 +27,7 @@ fn main() {
             }
             return;
         }
-        // Games always come first.
+        // Games come first, unless a quick speed is chosen (see audio.rs).
         let _ = SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
     }
     let dir = std::env::current_exe().ok().and_then(|p| p.parent().map(|p| p.to_path_buf())).unwrap_or_default();

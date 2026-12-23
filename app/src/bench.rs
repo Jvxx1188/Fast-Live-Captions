@@ -16,8 +16,9 @@ pub fn cpu_secs() -> f64 {
 fn at(v: &mut [f32], q: f32) -> f32 { v.sort_by(f32::total_cmp); v.get((v.len() as f32 * q) as usize).copied().unwrap_or(0.0) }
 
 pub fn run() {
-    unsafe { let _ = SetPriorityClass(GetCurrentProcess(), IDLE_PRIORITY_CLASS); }
     let a: Vec<String> = std::env::args().collect();
+    let class = if a.iter().any(|x| x == "normal=1") { NORMAL_PRIORITY_CLASS } else { IDLE_PRIORITY_CLASS };
+    unsafe { let _ = SetPriorityClass(GetCurrentProcess(), class); }
     let (mut t, mut ps) = (Tuning::default(), vec![Policy::default()]);
     let (mut cost, mut cost_len) = (0.0, 0.0);
     for x in &a[5..] {
@@ -30,11 +31,12 @@ pub fn run() {
         match k {
             "speed" => { let s = speed(v as usize); (t, ps) = (s.0, vec![s.1]) }
             "threads" => t.threads = v as i32, "base" => t.step_base = v, "factor" => t.step_factor = v, "max" => t.max_phrase = v,
-            "first" => t.first = v, "pause" => t.pause = v, "cost" => cost = v, "cost_len" => cost_len = v, _ => panic!("{k}"),
+            "first" => t.first = v, "pause" => t.pause = v, "normal" => {}
+            "cost" => cost = v, "cost_len" => cost_len = v, _ => panic!("{k}"),
         }
     }
     let mut e = Engine::new(std::path::Path::new(&a[2]), t).expect("model");
-    let (c0, wall, mut secs) = (cpu_secs(), std::time::Instant::now(), 0.0);
+    let (c0, mut secs) = (cpu_secs(), 0.0);
     // Seconds from the end of a word to seeing it at all, and to seeing it settled; words on screen that changed.
     struct Run { text: String, fix: Vec<f32>, changed: usize }
     let mut show = vec![];
@@ -78,8 +80,12 @@ pub fn run() {
         for run in &mut runs { run.text.push('\n') }
     }
     let mean = |v: &[f32]| v.iter().sum::<f32>() / v.len().max(1) as f32;
-    let head = format!("show {:.2} p90 {:.2} | cpu {:.3} | decodes/s {:.2} | ms per decode {:.0}", mean(&show), at(&mut show, 0.9),
-        (cpu_secs() - c0) / secs, e.decodes as f64 / secs, wall.elapsed().as_secs_f64() * 1000.0 / e.decodes as f64);
+    let k = e.took.len() as f32;
+    let (mx, my) = (e.took.iter().map(|x| x.0).sum::<f32>() / k, e.took.iter().map(|x| x.1).sum::<f32>() / k);
+    let slope = e.took.iter().map(|x| (x.0 - mx) * (x.1 - my)).sum::<f32>() / e.took.iter().map(|x| (x.0 - mx).powi(2)).sum::<f32>();
+    let fit = (my - slope * mx, slope);
+    let head = format!("show {:.2} p90 {:.2} | cpu {:.3} | decodes/s {:.2} | decode {:.3} + {:.3} * seconds", mean(&show), at(&mut show, 0.9),
+        (cpu_secs() - c0) / secs, e.took.len() as f64 / secs, fit.0, fit.1);
     for (i, (mut r, p)) in runs.into_iter().zip(&ps).enumerate() {
         let words = r.text.split_whitespace().count();
         let line = format!("#{}{} | {head} | settle {:.2} p90 {:.2} | changed {:.1}%\n", p.margin, if p.agree { "a" } else { "" },
